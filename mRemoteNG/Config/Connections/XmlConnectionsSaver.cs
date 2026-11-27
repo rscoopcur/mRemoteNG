@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Linq;
-using mRemoteNG.App;
 using mRemoteNG.Config.DataProviders;
 using mRemoteNG.Config.Serializers.ConnectionSerializers.Xml;
 using mRemoteNG.Security;
@@ -28,23 +27,16 @@ namespace mRemoteNG.Config.Connections
 
         public void Save(ConnectionTreeModel connectionTreeModel, string propertyNameTrigger = "")
         {
-            try
-            {
-                ICryptographyProvider cryptographyProvider = new CryptoProviderFactoryFromSettings().Build();
-                XmlConnectionSerializerFactory serializerFactory = new();
+            ICryptographyProvider cryptographyProvider = new CryptoProviderFactoryFromSettings().Build();
+            XmlConnectionSerializerFactory serializerFactory = new();
 
-                Serializers.ISerializer<Connection.ConnectionInfo, string> xmlConnectionsSerializer = serializerFactory.Build(cryptographyProvider, connectionTreeModel, _saveFilter, Properties.OptionsSecurityPage.Default.EncryptCompleteConnectionsFile);
+            Serializers.ISerializer<Connection.ConnectionInfo, string> xmlConnectionsSerializer = serializerFactory.Build(cryptographyProvider, connectionTreeModel, _saveFilter, Properties.OptionsSecurityPage.Default.EncryptCompleteConnectionsFile);
 
-                RootNodeInfo rootNode = connectionTreeModel.RootNodes.OfType<RootNodeInfo>().First();
-                string xml = xmlConnectionsSerializer.Serialize(rootNode);
+            RootNodeInfo rootNode = connectionTreeModel.RootNodes.OfType<RootNodeInfo>().First();
+            string xml = xmlConnectionsSerializer.Serialize(rootNode);
 
-                FileDataProviderWithRollingBackup fileDataProvider = new(_connectionFileName);
-                fileDataProvider.Save(xml);
-            }
-            catch (Exception ex)
-            {
-                Runtime.MessageCollector?.AddExceptionStackTrace("SaveToXml failed", ex);
-            }
+            FileDataProviderWithRollingBackup fileDataProvider = new(_connectionFileName);
+            fileDataProvider.Save(xml);
         }
     }
 }

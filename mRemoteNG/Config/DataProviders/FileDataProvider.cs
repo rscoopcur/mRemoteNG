@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Runtime.Versioning;
+using System.Text;
 using mRemoteNG.App;
 using mRemoteNG.Tools;
 
@@ -56,15 +57,43 @@ namespace mRemoteNG.Config.DataProviders
 
         public virtual void Save(string content)
         {
+            ArgumentNullException.ThrowIfNull(content);
+            CreateMissingDirectories();
+
+            string directory = Path.GetDirectoryName(Path.GetFullPath(FilePath))!;
+            string temporaryPath = Path.Combine(directory, $".{Path.GetFileName(FilePath)}.{Guid.NewGuid():N}.tmp");
             try
             {
-                CreateMissingDirectories();
-                File.WriteAllText(FilePath, content);
+                byte[] bytes = new UTF8Encoding(false).GetBytes(content);
+                using (FileStream stream = new(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    stream.Write(bytes, 0, bytes.Length);
+                    stream.Flush(true);
+                }
+
+                // A same-directory rename/replace keeps readers from observing a partial document.
+                // Do not fall back to copy-overwrite: that would lose the atomicity guarantee.
+                CommitTemporaryGeneration(temporaryPath, FilePath);
             }
             catch (Exception ex)
             {
                 Runtime.MessageCollector.AddExceptionStackTrace($"Failed to save file {FilePath}", ex);
+                throw;
             }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+        }
+
+        /// <summary>Commits a flushed same-directory generation. Overridable for deterministic fault tests.</summary>
+        protected virtual void CommitTemporaryGeneration(string temporaryPath, string destinationPath)
+        {
+            if (File.Exists(destinationPath))
+                File.Replace(temporaryPath, destinationPath, null, false);
+            else
+                File.Move(temporaryPath, destinationPath);
         }
 
         public virtual void MoveTo(string newPath)

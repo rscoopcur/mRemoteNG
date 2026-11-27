@@ -38,6 +38,51 @@ public class FileDataProviderTests
     }
 
     [Test]
+    public void Save_ReplacesExistingFileWithCompleteNewContent()
+    {
+        File.WriteAllText(_testFilePath, "previous generation");
+
+        _dataProvider.Save("complete replacement generation");
+
+        Assert.That(File.ReadAllText(_testFilePath), Is.EqualTo("complete replacement generation"));
+        Assert.That(Directory.GetFiles(_testFileDirectory, $".{Path.GetFileName(_testFilePath)}.*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    public void Save_WhenDestinationIsLocked_ThrowsAndKeepsPreviousGeneration()
+    {
+        File.WriteAllText(_testFilePath, "previous generation");
+        using FileStream lockFile = new(_testFilePath, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        Assert.Throws<IOException>(() => _dataProvider.Save("replacement"));
+        lockFile.Dispose();
+        Assert.That(File.ReadAllText(_testFilePath), Is.EqualTo("previous generation"));
+    }
+
+    [Test]
+    public void Save_WhenCommitFails_KeepsPreviousGenerationAndCleansStagedFile()
+    {
+        File.WriteAllText(_testFilePath, "previous generation");
+        FileDataProvider provider = new FailingCommitFileDataProvider(_testFilePath);
+
+        Assert.Throws<IOException>(() => provider.Save("replacement generation"));
+
+        Assert.That(File.ReadAllText(_testFilePath), Is.EqualTo("previous generation"));
+        Assert.That(Directory.GetFiles(_testFileDirectory, $".{Path.GetFileName(_testFilePath)}.*.tmp"), Is.Empty);
+    }
+
+    [Test]
+    public void Save_WhenFirstCommitFails_DoesNotCreatePartialPrimary()
+    {
+        FileDataProvider provider = new FailingCommitFileDataProvider(_testFilePath);
+
+        Assert.Throws<IOException>(() => provider.Save("new generation"));
+
+        Assert.That(File.Exists(_testFilePath), Is.False);
+        Assert.That(Directory.GetFiles(_testFileDirectory, $".{Path.GetFileName(_testFilePath)}.*.tmp"), Is.Empty);
+    }
+
+    [Test]
     public void LoadingFileThatDoesntExistProvidesEmptyString()
     {
         var fileThatShouldntExist = Guid.NewGuid().ToString();
@@ -83,5 +128,13 @@ public class FileDataProviderTests
         Assert.That(File.Exists(maliciousPath), Is.False);
         // Verify the original file still exists
         Assert.That(File.Exists(_testFilePath), Is.True);
+    }
+
+    private sealed class FailingCommitFileDataProvider(string path) : FileDataProvider(path)
+    {
+        protected override void CommitTemporaryGeneration(string temporaryPath, string destinationPath)
+        {
+            throw new IOException("Injected commit fault.");
+        }
     }
 }

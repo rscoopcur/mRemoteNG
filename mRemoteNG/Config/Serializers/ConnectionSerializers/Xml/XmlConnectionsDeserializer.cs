@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Globalization;
+using System.IO;
 using System.Security;
 using System.Windows.Forms;
 using System.Xml;
@@ -129,6 +130,8 @@ namespace mRemoteNG.Config.Serializers.ConnectionSerializers.Xml
                 BlockCipherEngines engine = connectionsRootElement.GetAttributeAsEnum<BlockCipherEngines>("EncryptionEngine");
                 BlockCipherModes mode = connectionsRootElement.GetAttributeAsEnum<BlockCipherModes>("BlockCipherMode");
                 int keyDerivationIterations = connectionsRootElement.GetAttributeAsInt("KdfIterations");
+                if (keyDerivationIterations < 1_000 || keyDerivationIterations > 50_000)
+                    throw new InvalidDataException("The connection file requests an unsupported key derivation cost.");
 
                 _decryptor = new XmlConnectionsDecryptor(engine, mode, rootNodeInfo)
                 {
